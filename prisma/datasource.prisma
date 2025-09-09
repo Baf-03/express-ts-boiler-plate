@@ -1,0 +1,5 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["user", "gamification", "map", "story", "hazard", "chat","incident","groups","fuel","events"]
+}
