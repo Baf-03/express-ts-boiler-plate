@@ -1,45 +1,81 @@
-
-
-
 import { prisma, generateOTP, sendOTPEmail } from "../../../imports";
-import { RegisterData } from "../services/auth.services";
+import { appConfig } from "../../../config/app_config";
+import { CreateUserDto, OtpResponse } from "../auth.types";
 
-interface SignupTransactionData extends RegisterData {
-    stripeCustomerId: string;
-}
+const OTP_EXPIRY_MINUTES = 10;
+const isDevelopment = appConfig.nodeEnv === "development";
 
 class AuthTransactions {
-    
-    signupTransaction = async ({ email, fullName, password,stripeCustomerId }: SignupTransactionData):Promise<any> => {
-        
-           return await prisma.$transaction(async (tx) => {
-                console.log("1. Starting transaction...");
+  
+  signupTransaction = async (data: CreateUserDto): Promise<OtpResponse> => {
+    return prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email: data.email,
+          fullName: data.fullName,
+          password: data.password,
+          stripeCustomerId: data.stripeCustomerId,
+        },
+      });
 
-                const user = await tx.user.create({
-                    data: { email, fullName, password,stripeCustomerId }
-                });
-                console.log("2. User created (staged):", user.id);
+      const otp = generateOTP();
+      const expires = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
 
-                const otp = await generateOTP();
-                console.log("3. Otp generated (staged):", user.id);
-                
-                await tx.userVerification.create({
-                    data: {
-                        userId: user.id,
-                        resetOtp: otp,
-                        email,
-                        expires: new Date(Date.now() + 10 * 60 * 1000)
-                    }
-                })
-                console.log("4. Otp created (staged):", user.id);
-                console.log("orrppp",otp)
-                //for testing please remove
-                return {otp}
-                // await sendOTPEmail({ to: email, otp })
-        })
-    }
+      await tx.userVerification.create({
+        data: {
+          userId: user.id,
+          resetOtp: otp,
+          email: data.email,
+          expires,
+        },
+      });
+
+      if (!isDevelopment) {
+        await sendOTPEmail({ to: data.email, otp });
+      }
+
+      return isDevelopment ? { otp } : {};
+    });
+  };
+
+  resendOtpTransaction = async (userId: number, email: string): Promise<OtpResponse> => {
+    return prisma.$transaction(async (tx) => {
+      await tx.userVerification.deleteMany({
+        where: { userId },
+      });
+
+      const otp = generateOTP();
+      const expires = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
+
+      await tx.userVerification.create({
+        data: {
+          userId,
+          resetOtp: otp,
+          email,
+          expires,
+        },
+      });
+
+      if (!isDevelopment) {
+        await sendOTPEmail({ to: email, otp });
+      }
+
+      return isDevelopment ? { otp } : {};
+    });
+  };
+
+  verifyOtpTransaction = async (email: string, otpId: number): Promise<void> => {
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { email },
+        data: { isEmailVerified: true },
+      });
+
+      await tx.userVerification.delete({
+        where: { id: otpId },
+      });
+    });
+  };
 }
 
-
-
-export default new AuthTransactions()
+export default new AuthTransactions();

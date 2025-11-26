@@ -1,17 +1,25 @@
-import { Router, checkToken } from "../../imports";
+import { Router, checkToken, validateBody } from "../../imports";
 import AuthController from "./controller/auth.controller";
+import {
+  signupSchema,
+  loginSchema,
+  verifyOtpSchema,
+  emailSchema,
+  resetPasswordSchema,
+  googleLoginSchema,
+} from "./schemas";
 
+const router: Router = Router();
 
-const router:Router= Router();
+// Public routes
+router.post("/signup", validateBody(signupSchema), AuthController.signup);
+router.post("/login", validateBody(loginSchema), AuthController.login);
+router.post("/google-login", validateBody(googleLoginSchema), AuthController.googleLogin);
+router.post("/verify-otp", validateBody(verifyOtpSchema), AuthController.verifyOtp);
+router.post("/resend-otp", validateBody(emailSchema), AuthController.resendOtp);
+router.post("/forgot-password", validateBody(emailSchema), AuthController.forgotPassword);
 
-
-router.post("/signup",AuthController.signup);
-router.post("/google-login",AuthController.googleLogin);
-router.post("/login",AuthController.userLogin);
-router.post("/verify-otp",AuthController.verifyEmailOTP);
-router.post("/resend-otp",AuthController.resendOTP);
-router.post("/forget-password",AuthController.forgotPassword);
-router.put("/reset-password",checkToken,AuthController.resetPassword);
-
+// Protected routes
+router.put("/reset-password", checkToken, validateBody(resetPasswordSchema), AuthController.resetPassword);
 
 export default router;

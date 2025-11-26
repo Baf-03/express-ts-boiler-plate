@@ -9,6 +9,6 @@ registerSocketEvents((socket, io, wrap) => {
     console.log("hello i am working", otherUserId);
 
     socket.emit('user-status', { message: "status retrieved successfully!" });
-    
+
   }));
 });

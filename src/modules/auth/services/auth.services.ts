@@ -1,253 +1,216 @@
-import {
-    Request,
-    prisma,
-    comparepassword,
-    encryptpass,
-    generateOTP,
-    generateToken,
-    HttpError,
-    sendOTPEmail,
-    jwt
-} from "../../../imports";
-import authResp from "../repos/auth.repos";
-import authTrans from "../transactions/auth.transactions";
+import { comparepassword, encryptpass, generateToken, HttpError, jwt } from "../../../imports";
+import { appConfig } from "../../../config/app_config";
+import { User } from "@prisma/client";
 import Stripe from "stripe";
-import { User } from '@prisma/client';
-export interface RegisterData {
-    email: string;
-    fullName: string;
-    password: string;
-}
+import authRepos from "../repos/auth.repos";
+import authTransactions from "../transactions/auth.transactions";
+import { SignupInput } from "../schemas";
+import { GoogleJwtPayload, JwtPayload, OtpResponse, sanitizeUser, SafeUser } from "../auth.types";
 
-// types/auth.ts
-export interface JwtPayload {
-    id: number;
-    email: string;
-    email_verified: boolean;
-    given_name:string,
-    picture:string
-}
+const isDevelopment = appConfig.nodeEnv === "development";
+
 class AuthServices {
-    private async validateRegister(req: Request): Promise<RegisterData> {
-
-        if (!req.body) {
-            throw HttpError.missingParameters('Request body is missing');
-        }
-        const { email, fullName, password } = req.body as RegisterData;
-
-        if (!email || !fullName || !password) {
-            throw HttpError.missingParameters('Required fields are missing');
-        }
-
-        const emailExist = await authResp.emailExist({ email })
-        if (emailExist) {
-            throw HttpError.alreadyExists("email already in use!")
-        }
-
-        return { email, fullName, password };
+  
+  // ============================================
+  // Signup
+  // ============================================
+  
+  signup = async (data: SignupInput): Promise<OtpResponse> => {
+    const emailExists = await authRepos.emailExists(data.email);
+    if (emailExists) {
+      throw HttpError.alreadyExists("Email already in use");
     }
 
-    signupPipeLine = async (req: Request) => {
+    const hashedPassword = await encryptpass(data.password);
+    const stripeCustomerId = await this.createStripeCustomer(data.email, data.fullName);
 
-        console.log("here")
-        const { email, fullName, password } = await this.validateRegister(req);
+    return authTransactions.signupTransaction({
+      email: data.email,
+      fullName: data.fullName,
+      password: hashedPassword,
+      stripeCustomerId,
+    });
+  };
 
-        const hashedPassword = await encryptpass(password);
-
-        const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
-        if (!stripeSecretKey) {
-            throw HttpError.internalServerError("something went wrong")
-        }
-
-        const stripe = new Stripe(stripeSecretKey);
-        const customer = await stripe.customers.create({
-            email,
-            name: fullName
-        });
-        const {otp} =await authTrans.signupTransaction({ email, fullName, password: hashedPassword, stripeCustomerId: customer.id })
-        return otp
-
-    };
-
-    loginPipeline = async (email: string, password: string, user: User) => {
-        const validPassword = await comparepassword(password, user.password);
-        if (!validPassword) {
-            throw HttpError.invalidCredentials();
-        }
-
-        // Check account restrictions
-        if (user.role.includes("ADMIN")) {
-            throw HttpError.unAuthorized();
-        }
-
-        if (!user.isVerifiedByAdmin) {
-            throw HttpError.unAuthorized();
-        }
-
-        // Handle unverified email
-        if (!user.isEmailVerified) {
-            await authResp.deleteOTPById(user.id);
-            const otp = await generateOTP();
-
-            await authResp.saveOtp({ userId: user.id, otp, email });
-
-            await sendOTPEmail({ to: email, otp })
-            throw HttpError.validationError(
-                "Email not verified. A new OTP has been sent to your email. Please verify your email."
-            );
-        }
-
-        const userPayload = {
-            id: user.id,
-            email: user.email,
-            roles: user.role,
-            isVerified: user.isEmailVerified,
-        };
-
-        const token = await generateToken(userPayload);
-
-        return { token, user };
+  // ============================================
+  // Login
+  // ============================================
+  
+  login = async (email: string, password: string): Promise<{ token: string; user: SafeUser }> => {
+    const user = await authRepos.findByEmail(email);
+    if (!user) {
+      throw HttpError.invalidCredentials();
     }
 
-    verifyEmailOTPPipeline = async (email: string, resetOtp: number) => {
-        const otpRecord = await authResp.findLatestOTPByEmail(email);
+    const isValidPassword = await comparepassword(password, user.password);
+    if (!isValidPassword) {
+      throw HttpError.invalidCredentials();
+    }
 
-        if (!otpRecord) {
-            throw HttpError.customError({
-                message: "No OTP found for this email",
-                errorCode: "otp_not_found",
-                statusCode: 400,
-            });
-        }
+    this.validateUserAccess(user);
 
-        if (otpRecord.resetOtp !== resetOtp) {
-            throw HttpError.customError({
-                message: "Invalid OTP",
-                errorCode: "invalid_otp",
-                statusCode: 400,
-            });
-        }
+    if (!user.isEmailVerified) {
+      await this.handleUnverifiedEmail(user);
+    }
 
-        if (new Date() > otpRecord.expires) {
-            await authResp.deleteOTPById(otpRecord.id);
-            throw HttpError.customError({
-                message: "OTP has expired",
-                errorCode: "otp_expired",
-                statusCode: 400,
-            });
-        }
+    const token = this.generateUserToken(user);
+    return { token, user: sanitizeUser(user) };
+  };
 
-        await authResp.updateUserVerification(email);
-        await authResp.deleteOTPById(otpRecord.id);
+  // ============================================
+  // OTP Verification
+  // ============================================
+  
+  verifyOtp = async (email: string, otp: number): Promise<{ token: string; user: SafeUser }> => {
+    const otpRecord = await authRepos.findLatestOtp(email);
+    
+    if (!otpRecord) {
+      throw HttpError.customError({
+        message: "No OTP found for this email",
+        errorCode: "otp-not-found",
+        statusCode: 400,
+      });
+    }
 
-        const user = await authResp.emailExist({ email });
+    if (otpRecord.resetOtp !== otp) {
+      throw HttpError.customError({
+        message: "Invalid OTP",
+        errorCode: "invalid-otp",
+        statusCode: 400,
+      });
+    }
 
-        const userPayload = {
-            id: user?.id,
-            email: user?.email,
-            roles: user?.role,
-            isVerified: user?.isEmailVerified,
-        };
+    if (new Date() > otpRecord.expires) {
+      await authRepos.deleteOtpById(otpRecord.id);
+      throw HttpError.customError({
+        message: "OTP has expired",
+        errorCode: "otp-expired",
+        statusCode: 400,
+      });
+    }
 
-        const token = await generateToken(userPayload);
+    await authTransactions.verifyOtpTransaction(email, otpRecord.id);
 
-        return { user, token };
+    const user = await authRepos.findByEmail(email);
+    if (!user) {
+      throw HttpError.notFound("User not found");
+    }
+
+    const token = this.generateUserToken(user);
+    return { token, user: sanitizeUser(user) };
+  };
+
+  // ============================================
+  // Resend OTP
+  // ============================================
+  
+  resendOtp = async (email: string): Promise<OtpResponse> => {
+    const user = await authRepos.findByEmail(email);
+    if (!user) {
+      throw HttpError.notFound("User not found");
+    }
+
+    return authTransactions.resendOtpTransaction(user.id, email);
+  };
+
+  // ============================================
+  // Forgot Password
+  // ============================================
+  
+  forgotPassword = async (email: string): Promise<OtpResponse> => {
+    const user = await authRepos.findByEmail(email);
+    if (!user) {
+      throw HttpError.notFound("User not found");
+    }
+
+    return authTransactions.resendOtpTransaction(user.id, email);
+  };
+
+  // ============================================
+  // Reset Password
+  // ============================================
+  
+  resetPassword = async (userId: number, newPassword: string): Promise<void> => {
+    const hashedPassword = await encryptpass(newPassword);
+    await authRepos.updatePassword(userId, hashedPassword);
+  };
+
+  // ============================================
+  // Google Login
+  // ============================================
+  
+  googleLogin = async (token: string): Promise<{ token: string; user: SafeUser }> => {
+    const payload = jwt.decode(token) as GoogleJwtPayload | null;
+    
+    if (!payload?.email) {
+      throw HttpError.customError({
+        message: "Invalid Google token",
+        errorCode: "invalid-token",
+        statusCode: 400,
+      });
+    }
+
+    let user = await authRepos.findByEmail(payload.email);
+
+    if (!user) {
+      user = await authRepos.createGoogleUser({
+        name: payload.given_name || "User",
+        email: payload.email,
+        googleId: token,
+        profileImg: payload.picture || "",
+      });
+    }
+
+    this.validateUserAccess(user);
+
+    const jwtToken = this.generateUserToken(user);
+    return { token: jwtToken, user: sanitizeUser(user) };
+  };
+
+  // ============================================
+  // Private Helpers
+  // ============================================
+
+  private validateUserAccess(user: User): void {
+    if (user.role.includes("ADMIN")) {
+      throw HttpError.unAuthorized("Admins cannot access this portal");
+    }
+
+    if (!user.isVerifiedByAdmin) {
+      throw HttpError.unAuthorized("Account pending approval. Please contact support.");
+    }
+  }
+
+  private async handleUnverifiedEmail(user: User): Promise<never> {
+    await authTransactions.resendOtpTransaction(user.id, user.email);
+    
+    throw HttpError.customError({
+      message: "Email not verified. A new OTP has been sent to your email.",
+      errorCode: "email-not-verified",
+      statusCode: 403,
+    });
+  }
+
+  private generateUserToken(user: User): string {
+    const payload: JwtPayload = {
+      id: user.id,
+      email: user.email,
+      roles: user.role,
+      isVerified: user.isEmailVerified,
     };
+    return generateToken(payload);
+  }
 
-    resendOTPPipeline = async (email: string) => {
-        const user = await authResp.findUserByEmail({ email });
+  private async createStripeCustomer(email: string, name: string): Promise<string> {
+    const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+    if (!stripeSecretKey) {
+      throw HttpError.internalServerError("Payment service not configured");
+    }
 
-        if (!user) {
-            throw HttpError.customError({
-                message: "User not found!",
-                errorCode: "user not found",
-                statusCode: 400,
-            });
-        }
-        // if (user.isEmailVerified) {
-        //     throw HttpError.customError({
-        //         message: "User is already verified",
-        //         errorCode: "user_already_verified",
-        //         statusCode: 400,
-        //     });
-        // }
-
-        await authResp.deleteOTPById(user.id);
-
-        const otp = await generateOTP();
-        await authResp.saveOtp({ userId: user.id, otp, email });
-        await sendOTPEmail({ to: user.email, otp });
-    };
-
-    forgotPasswordPipeline = async (email: string) => {
-        const user = await authResp.findUserByEmail({ email });
-
-        if (!user) {
-            throw HttpError.customError({
-                message: "User does not exist",
-                errorCode: "user_not_found",
-                statusCode: 404,
-            });
-        }
-
-        const del = await authResp.deleteOTPById(user.id);
-        const otp = await generateOTP();
-        await authResp.saveOtp({ userId: user.id, otp, email });
-        // await sendOTPEmail({ to: user.email, otp });
-        //delete please just for testing and uncomment above line
-        return otp
-    };
-
-    googleLoginPipeline = async (token:string) => {
-
-      const payload = jwt.decode(token) as JwtPayload | null;
-
-        if (!payload || !payload.email) {
-            throw HttpError.customError({
-                message: "Invalid token payload",
-                errorCode: "invalid_token",
-                statusCode: 400,
-            });
-        }
-
-        let user = await authResp.findUserByEmail({email:payload.email});
-
-        if (!user) {
-            user = await authResp.createGoogleUser({
-                name: payload.given_name,
-                email: payload.email,
-                googleId: token,
-                profile_img: payload.picture,
-            });
-        }
-
-        if (user.role.includes("ADMIN")) {
-            throw HttpError.customError({
-                message: "Admins cannot login into this portal",
-                errorCode: "admin_restricted",
-                statusCode: 401,
-            });
-        }
-
-        if (!user.isVerifiedByAdmin) {
-            throw HttpError.customError({
-                message: "Account suspended, please contact admin",
-                errorCode: "account_suspended",
-                statusCode: 401,
-            });
-        }
-
-        const userPayload = {
-            id: user.id,
-            email: user.email,
-            roles: user.role,
-            isVerified: user.isVerifiedByAdmin,
-        };
-
-        const jwtToken = await generateToken(userPayload);
-
-        return { user, jwtToken };
-    };
+    const stripe = new Stripe(stripeSecretKey);
+    const customer = await stripe.customers.create({ email, name });
+    return customer.id;
+  }
 }
 
 export default new AuthServices();
