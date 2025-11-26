@@ -1,6 +1,4 @@
-import { Request } from 'express';
-import { HttpError } from '../../../utils';
-import { prisma } from "../../../imports"
+import { prisma, HttpError } from "../../../imports";
 import { User } from '@prisma/client';
 import Stripe from 'stripe';
 

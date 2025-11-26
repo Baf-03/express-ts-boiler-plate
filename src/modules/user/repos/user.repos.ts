@@ -40,8 +40,6 @@ class UserRepository {
         });
     }
 
-
-   
     findUsersByIds = async (ids: number[]) => {
         return await prisma.user.findMany({
             where: { id: { in: ids } },
@@ -93,8 +91,6 @@ class UserRepository {
         });
     }
 
-   
-
     updateGhostMode = async (userId: number, mode?: boolean) => {
         return await prisma.user.update({
             where: {
@@ -105,9 +101,7 @@ class UserRepository {
             }
         })
     }
-
-   
-
+    
     async updateDeviceToken(userId:number,deviceToken:string){
         return await prisma.user.update({
             where:{

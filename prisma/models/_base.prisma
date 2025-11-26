@@ -1,0 +1,12 @@
+// Base Prisma configuration
+// All .prisma files in this folder are automatically combined by Prisma
+
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    schemas  = ["user", "notification"]
+}
+

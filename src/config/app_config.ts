@@ -13,6 +13,7 @@ interface AppConfig {
   emailHost: string;
   emailPort: number;
   emailTo: string;
+  nodeEnv:string
 }
 
 export const appConfig: AppConfig = {
@@ -29,4 +30,5 @@ export const appConfig: AppConfig = {
   emailPort: parseInt(process.env.EMAIL_PORT || "465", 10),
   emailTo: process.env.EMAIL_TO || "fullstackwebsitedeveloper11@gmail.com",
   googleMapsKey: process.env.GOOGLE_MAPS_API_KEY || "" ,
+  nodeEnv :  process.env.NODE_ENV || 'development'
 };

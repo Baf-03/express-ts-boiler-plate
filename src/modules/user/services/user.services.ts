@@ -3,9 +3,6 @@ import userRepository from "../repos/user.repos";
 
 class UserServices {
 
-   
-   
-
     async updateUserProfile({ userId, fullName, bio, phoneNumber, phoneCode, url, userName }: {
         userId: number,
         fullName?: string,

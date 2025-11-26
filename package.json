@@ -9,9 +9,8 @@
     "start": " ts-node src/app.ts",
     "dev": "nodemon --watch src --ext ts --exec ts-node src/app.ts",
     "doru": "nodemon --watch src --ext ts --exec ts-node src/app.ts",
-    "build:schema": "ts-node prisma/build-schema.ts",
-    "generate": "npm run build:schema && prisma generate",
-    "migrate": "prisma migrate dev",
+    "g": "prisma generate --config=prisma/prisma.config.js",
+    "m": "prisma migrate dev --config=prisma/prisma.config.js",
     "build": "tsc"
   },
   "keywords": [],
@@ -20,8 +19,10 @@
   "dependencies": {
     "@googlemaps/google-maps-services-js": "^3.4.1",
     "@googlemaps/js-api-loader": "^1.16.10",
-    "@prisma/client": "^6.7.0",
+    "@prisma/adapter-pg": "^7.0.0",
+    "@prisma/client": "^7.0.0",
     "@socket.io/redis-adapter": "^8.3.0",
+    "@types/pg": "^8.15.6",
     "bcrypt": "^6.0.0",
     "cloudinary": "^2.7.0",
     "cors": "^2.8.5",
@@ -33,7 +34,8 @@
     "node-cron": "^4.2.1",
     "nodemailer": "^7.0.3",
     "nodemon": "^3.1.10",
-    "prisma": "^6.7.0",
+    "pg": "^8.16.3",
+    "prisma": "^7.0.0",
     "redis": "^5.6.0",
     "socket.io": "^4.8.1",
     "stripe": "^18.2.1",
@@ -44,7 +46,9 @@
     "@types/express": "^5.0.1",
     "@types/fs-extra": "^11.0.4",
     "@types/multer": "^2.0.0",
+    "@types/node": "^24.10.1",
     "@types/nodemailer": "^6.4.17",
+    "chokidar": "^4.0.3",
     "typescript": "^5.8.3"
   }
 }

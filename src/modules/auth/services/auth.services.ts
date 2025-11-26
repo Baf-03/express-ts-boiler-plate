@@ -1,11 +1,17 @@
-import { Request } from 'express';
-import { comparepassword, encryptpass, generateOTP, HttpError, sendOTPEmail } from '../../../utils';
-import { prisma } from "../../../imports"
-import { generateToken } from '../../../utils';
-import authResp from "../repos/auth.repos"
+import {
+    Request,
+    prisma,
+    comparepassword,
+    encryptpass,
+    generateOTP,
+    generateToken,
+    HttpError,
+    sendOTPEmail,
+    jwt
+} from "../../../imports";
+import authResp from "../repos/auth.repos";
 import authTrans from "../transactions/auth.transactions";
 import Stripe from "stripe";
-import jwt from "jsonwebtoken";
 import { User } from '@prisma/client';
 export interface RegisterData {
     email: string;
@@ -43,7 +49,7 @@ class AuthServices {
 
     signupPipeLine = async (req: Request) => {
 
-
+        console.log("here")
         const { email, fullName, password } = await this.validateRegister(req);
 
         const hashedPassword = await encryptpass(password);

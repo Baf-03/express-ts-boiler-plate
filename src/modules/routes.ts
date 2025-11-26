@@ -1,14 +1,15 @@
+import { Router } from "../imports";
+import { authRoutes, userRoutes, uploadRoutes } from "./index";
 
-import { Router } from "express";
-import authRoutes from "./auth/auth.routes";
-import userRoutes from "./user/user.routes";
-import imgRoutes from "./imgs/imgs.routes";
+const router = Router();
 
-const router:Router= Router();
+// Auth routes
+router.use("/auth", authRoutes);
 
-router.use("/auth",authRoutes);
-router.use("/user",userRoutes);
-router.use("/imgs",imgRoutes);
+// User routes
+router.use("/user", userRoutes);
 
+// Upload routes
+router.use("/imgs", uploadRoutes);
 
 export default router;

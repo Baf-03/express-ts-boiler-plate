@@ -1,0 +1,44 @@
+model User {
+    id                Int               @id @default(autoincrement())
+    email             String            @unique
+    fullName          String?
+    userName          String?
+    password          String?
+    role              Role              @default(USER)
+    bio               String?
+    verification      UserVerification?
+    isEmailVerified   Boolean           @default(false)
+    stripeCustomerId  String
+    url               String?           @default("https://wallpapers.com/images/hd/cool-profile-picture-o6xweez7rh4347gx.jpg")
+    deviceToken       String?
+    tokens            Json              @default("[]")
+    googleId          String?
+    provider          Provider          @default(EMAIL)
+    isVerifiedByAdmin Boolean           @default(true)
+    createdAt         DateTime          @default(now())
+    updatedAt         DateTime          @updatedAt
+    phoneNumber       String?
+    privacy           Privacy           @default(PUBLIC)
+    phoneCode         String?
+    points            Int               @default(0)
+    ghostMode         Boolean           @default(false)
+    socketId          String?           @unique @map("socket_id")
+    online            Boolean           @default(false)
+
+    receivedNotifications  Notification[] @relation("NotificationRecipient")
+    triggeredNotifications Notification[] @relation("NotificationTriggeredBy")
+
+    @@schema("user")
+}
+
+model UserVerification {
+    id        Int      @id @default(autoincrement())
+    userId    Int      @unique
+    resetOtp  Int?
+    expires   DateTime
+    email     String?
+    createdAt DateTime @default(now())
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@schema("user")
+}

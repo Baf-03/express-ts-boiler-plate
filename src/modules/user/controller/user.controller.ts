@@ -1,15 +1,11 @@
-import { Request, Response } from "express";
-import { sendResponse, asyncHandler, HttpError } from "../../../imports";
+import { Request, Response, sendResponse, asyncHandler, HttpError } from "../../../imports";
 import userServices from "../services/user.services";
 import userRepos from "../repos/user.repos";
 
 class UserController {
   
-
-    
-
     updateUserProfile = asyncHandler(async (req: Request, res: Response) => {
-        const currentUserId = req.user?.id; // Assuming auth middleware sets req.user
+        const currentUserId = req.user?.id; 
         if (!currentUserId) {
             throw HttpError.unAuthorized();
         }

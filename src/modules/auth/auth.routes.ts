@@ -1,6 +1,5 @@
-import { Router } from "express";
-import AuthController from "./controller/auth.controller"
-import { checkToken } from "../../imports";
+import { Router, checkToken } from "../../imports";
+import AuthController from "./controller/auth.controller";
 
 
 const router:Router= Router();

@@ -18,7 +18,7 @@
     "noImplicitAny": true,
     "strictPropertyInitialization": false,
     "baseUrl": "./src",
-    "rootDir": "./src",       // source TS files
+    "rootDir": "./src",     
     "sourceMap": true, 
     "paths": {
       "~/*": [

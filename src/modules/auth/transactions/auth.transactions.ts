@@ -1,11 +1,8 @@
 
 
 
-import { asyncHandler, generateOTP, HttpError, sendOTPEmail, sendResponse } from "../../../imports";
-import authServices, { RegisterData } from "../services/auth.services"
-import { Request, Response } from "../../../imports";
-import { prisma } from "../../../imports"
-import authResp from "../repos/auth.repos"
+import { prisma, generateOTP, sendOTPEmail } from "../../../imports";
+import { RegisterData } from "../services/auth.services";
 
 interface SignupTransactionData extends RegisterData {
     stripeCustomerId: string;

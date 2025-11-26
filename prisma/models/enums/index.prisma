@@ -1,0 +1,39 @@
+enum Role {
+    ADMIN
+    USER
+
+    @@schema("user")
+}
+
+enum VerificationStatus {
+    VERIFIED
+    NOT_VERIFIED
+
+    @@schema("user")
+}
+
+enum Provider {
+    GOOGLE
+    APPLE
+    EMAIL
+
+    @@schema("user")
+}
+
+enum Privacy {
+    PUBLIC
+    FRIENDS
+    Private
+
+    @@schema("user")
+}
+
+enum NotificationType {
+    PANIC
+    GEOFENCE
+    TRACKING_PERMISSION
+    SPEED_LIMIT
+    CURFEW_VIOLATION
+
+    @@schema("notification")
+}
